@@ -1,0 +1,38 @@
+{
+  "name": "webgpu-vector-neural-viz",
+  "version": "1.0.0",
+  "description": "High-Performance 3D Vector Space & Embedding Visualizer powered by WebGPU Compute Shaders, WGSL, HNSW Indexing, and Autonomous Semantic Agents",
+  "private": false,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "webgpu",
+    "wgsl",
+    "compute-shaders",
+    "vector-database",
+    "embeddings",
+    "hnsw",
+    "vector-search",
+    "high-dimensional-visualization",
+    "semantic-clustering",
+    "agentic-ai",
+    "clean-architecture",
+    "typescript"
+  ],
+  "author": "David E. Hernandez G <sordost2001@gmail.com> (https://github.com/davhernandezgo)",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "@webgpu/types": "^0.1.54",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.5"
+  }
+}
