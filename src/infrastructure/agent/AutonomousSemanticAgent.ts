@@ -62,12 +62,13 @@ export class AutonomousSemanticAgent implements ISemanticAgent {
           const d = 1 - point.vector.cosineSimilarity(c);
           if (d < minDist) minDist = d;
         }
+        const boundedDist = Number.isFinite(minDist) ? minDist : 1.0;
 
         outliers.push({
           nodeId: point.id,
           label: point.label,
-          distanceToNearestCentroid: Math.round(minDist * 1000) / 1000,
-          anomalyScore: Math.min(1.0, Math.round(minDist * 1.2 * 100) / 100),
+          distanceToNearestCentroid: Math.round(boundedDist * 1000) / 1000,
+          anomalyScore: Math.min(1.0, Math.round(boundedDist * 1.2 * 100) / 100),
           suggestedAction: 'Route to dedicated outlier sub-cluster or trigger fine-tuning.'
         });
       }
