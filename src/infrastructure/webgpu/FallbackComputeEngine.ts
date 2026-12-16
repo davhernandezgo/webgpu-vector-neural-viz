@@ -34,16 +34,54 @@ export class FallbackComputeEngine implements IComputeEngine {
         this.projectionMatrix[i] = pseudoRandom();
       }
 
-      // Ortho-normalize the 3 rows
+      // Modified Gram-Schmidt orthonormalization across the 3 projection rows
+      // Guarantees an orthonormal 3 x dim basis (Q * Q^T = I_3) for unbiased 3D projection
+      const basisCount = Math.min(3, dim);
       for (let r = 0; r < 3; r++) {
+        const rowOffset = r * dim;
+
+        for (let prev = 0; prev < r; prev++) {
+          const prevOffset = prev * dim;
+          let dot = 0;
+          for (let d = 0; d < dim; d++) {
+            dot += this.projectionMatrix[rowOffset + d] * this.projectionMatrix[prevOffset + d];
+          }
+          for (let d = 0; d < dim; d++) {
+            this.projectionMatrix[rowOffset + d] -= dot * this.projectionMatrix[prevOffset + d];
+          }
+        }
+
         let norm = 0;
         for (let d = 0; d < dim; d++) {
-          const val = this.projectionMatrix[r * dim + d];
+          const val = this.projectionMatrix[rowOffset + d];
           norm += val * val;
         }
-        const inv = norm > 0 ? 1 / Math.sqrt(norm) : 1;
+
+        if (norm < 1e-8 && r < basisCount) {
+          // Deterministic canonical fallback if a pseudo-random row is linearly dependent
+          for (let d = 0; d < dim; d++) {
+            this.projectionMatrix[rowOffset + d] = d === r ? 1 : 0;
+          }
+          for (let prev = 0; prev < r; prev++) {
+            const prevOffset = prev * dim;
+            let dot = 0;
+            for (let d = 0; d < dim; d++) {
+              dot += this.projectionMatrix[rowOffset + d] * this.projectionMatrix[prevOffset + d];
+            }
+            for (let d = 0; d < dim; d++) {
+              this.projectionMatrix[rowOffset + d] -= dot * this.projectionMatrix[prevOffset + d];
+            }
+          }
+          norm = 0;
+          for (let d = 0; d < dim; d++) {
+            const val = this.projectionMatrix[rowOffset + d];
+            norm += val * val;
+          }
+        }
+
+        const inv = norm > 0 ? 1 / Math.sqrt(norm) : 0;
         for (let d = 0; d < dim; d++) {
-          this.projectionMatrix[r * dim + d] *= inv;
+          this.projectionMatrix[rowOffset + d] *= inv;
         }
       }
     }
@@ -75,7 +113,12 @@ export class FallbackComputeEngine implements IComputeEngine {
     params: ComputeSimulationParams
   ): Promise<Float32Array> {
     const numParticles = clusterIndices.length;
-    if (numParticles === 0) return positions;
+    if (numParticles === 0 || params.dt <= 0) return positions;
+    if (positions.length < numParticles * 3) {
+      throw new Error(
+        `Positions buffer length (${positions.length}) is smaller than required (${numParticles * 3})`
+      );
+    }
 
     if (!this.velocities || this.velocities.length < numParticles * 3) {
       this.velocities = new Float32Array(numParticles * 3);

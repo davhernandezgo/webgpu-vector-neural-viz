@@ -14,6 +14,8 @@ export interface HNSWIndexConfig {
   metric: DistanceMetric;
   /** Normalization factor for level generation: 1 / ln(m) */
   mL: number;
+  /** Whether to use diversity-preserving heuristic neighbor selection (HNSW Algorithm 4) */
+  useHeuristicSelection?: boolean;
 }
 
 export interface HNSWNode {

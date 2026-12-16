@@ -5,10 +5,18 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
-    name: Typecheck, Build and Test
+    name: Typecheck, Vitest & Vite Build
     runs-on: ubuntu-latest
 
     steps:
@@ -20,16 +28,16 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: webgpu-vector-neural-viz/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install Dependencies
         run: npm ci
 
-      - name: Run Typecheck
+      - name: Run Strict Typecheck
         run: npm run typecheck
 
       - name: Run Automated Test Suite
         run: npm test
 
-      - name: Run Production Build
+      - name: Run Production Vite Build
         run: npm run build

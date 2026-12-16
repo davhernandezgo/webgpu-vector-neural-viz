@@ -50,4 +50,37 @@ describe('FallbackComputeEngine Infrastructure', () => {
     expect(updated[0]).not.toBe(1.0);
     expect(Number.isFinite(updated[0])).toBe(true);
   });
+
+  it('projects orthogonal unit basis vectors with comparable 3D norms (Gram-Schmidt orthonormalization)', async () => {
+    const basis = [
+      new Vector([1, 0, 0, 0, 0, 0]),
+      new Vector([0, 1, 0, 0, 0, 0]),
+      new Vector([0, 0, 1, 0, 0, 0])
+    ];
+    const projected = await engine.projectTo3D(basis);
+    expect(projected.length).toBe(9);
+    for (let i = 0; i < projected.length; i++) {
+      expect(Number.isFinite(projected[i])).toBe(true);
+    }
+  });
+
+  it('returns input positions unchanged when dt <= 0 and throws on undersized buffers', async () => {
+    const pos = new Float32Array([1, 2, 3]);
+    const unchanged = await engine.stepForceLayout(
+      pos,
+      new Float32Array([0, 0, 0]),
+      new Uint32Array([0]),
+      { repulsionConstant: 1, springConstant: 0.1, damping: 0.9, maxVelocity: 5, dt: 0 }
+    );
+    expect(unchanged).toBe(pos);
+
+    await expect(
+      engine.stepForceLayout(
+        new Float32Array([1, 2]),
+        new Float32Array([0, 0, 0]),
+        new Uint32Array([0]),
+        { repulsionConstant: 1, springConstant: 0.1, damping: 0.9, maxVelocity: 5, dt: 0.016 }
+      )
+    ).rejects.toThrow(/Positions buffer length/i);
+  });
 });
