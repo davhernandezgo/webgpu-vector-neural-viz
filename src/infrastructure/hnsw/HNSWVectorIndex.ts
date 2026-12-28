@@ -9,14 +9,27 @@ interface Candidate {
   dist: number;
 }
 
+function createMulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /**
  * Production-Grade Hierarchical Navigable Small World (HNSW) Graph Index.
  * Provides logarithmic Approximate Nearest Neighbor (ANN) search over high-dimensional vector spaces
- * using O(log ef) binary min/max heaps and diversity-preserving heuristic neighbor selection (Algorithm 4).
+ * using O(log ef) binary min/max heaps, diversity-preserving heuristic neighbor selection (Algorithm 4),
+ * soft-delete tombstones, and metadata-filtered beam search.
  */
 export class HNSWVectorIndex implements IVectorIndex {
   private readonly config: HNSWIndexConfig;
   private readonly nodes: Map<string, HNSWNode> = new Map();
+  private readonly tombstones: Set<string> = new Set();
+  private readonly rng: () => number;
   private enterNodeId: string | null = null;
   private maxLevel: number = -1;
   private expectedDimension: number | null = null;
@@ -31,32 +44,57 @@ export class HNSWVectorIndex implements IVectorIndex {
       efSearch: Math.max(1, Math.floor(config?.efSearch ?? 32)),
       metric: config?.metric ?? DistanceMetric.COSINE,
       mL: config?.mL ?? 1 / Math.log(m),
-      useHeuristicSelection: config?.useHeuristicSelection ?? true
+      useHeuristicSelection: config?.useHeuristicSelection ?? true,
+      seed: config?.seed
     };
+    this.rng = config?.seed !== undefined ? createMulberry32(config.seed) : () => Math.random();
   }
 
   size(): number {
-    return this.nodes.size;
+    return this.nodes.size - this.tombstones.size;
+  }
+
+  deletedCount(): number {
+    return this.tombstones.size;
+  }
+
+  isDeleted(id: string): boolean {
+    return this.tombstones.has(id);
+  }
+
+  remove(id: string): boolean {
+    if (!this.nodes.has(id) || this.tombstones.has(id)) {
+      return false;
+    }
+    this.tombstones.add(id);
+    return true;
   }
 
   clear(): void {
     this.nodes.clear();
+    this.tombstones.clear();
     this.enterNodeId = null;
     this.maxLevel = -1;
     this.expectedDimension = null;
   }
 
   insert(id: string, vector: Vector): void {
-    if (this.nodes.has(id)) {
-      return; // Already indexed
-    }
-
     if (this.expectedDimension === null) {
       this.expectedDimension = vector.dimension;
     } else if (vector.dimension !== this.expectedDimension) {
       throw new Error(
         `Vector dimension mismatch on insert('${id}'): expected ${this.expectedDimension}, got ${vector.dimension}`
       );
+    }
+
+    const existing = this.nodes.get(id);
+    if (existing) {
+      if (this.tombstones.has(id)) {
+        // Restore tombstoned slot in place with updated vector while keeping graph links intact
+        existing.vector = vector;
+        this.tombstones.delete(id);
+      }
+      return;
     }
 
     const nodeLevel = this.generateRandomLevel();
@@ -148,7 +186,21 @@ export class HNSWVectorIndex implements IVectorIndex {
   }
 
   search(query: Vector, topK: number, efSearch?: number): HNSWSearchResult[] {
-    if (topK <= 0 || this.nodes.size === 0 || this.enterNodeId === null) {
+    return this.searchFiltered(query, topK, undefined, efSearch);
+  }
+
+  /**
+   * Executes Approximate Nearest Neighbor search with optional metadata predicate filtering.
+   * Tombstoned and predicate-rejected nodes remain traversable in the skip-graph so recall
+   * does not degrade, while only active matching candidates enter the returned top-K set.
+   */
+  searchFiltered(
+    query: Vector,
+    topK: number,
+    predicate?: (id: string) => boolean,
+    efSearch?: number
+  ): HNSWSearchResult[] {
+    if (topK <= 0 || this.size() === 0 || this.enterNodeId === null) {
       return [];
     }
 
@@ -158,7 +210,13 @@ export class HNSWVectorIndex implements IVectorIndex {
       );
     }
 
-    const ef = Math.max(topK, efSearch ?? this.config.efSearch);
+    const baseEf = Math.max(topK, efSearch ?? this.config.efSearch);
+    // Expand beam budget under tombstones/filters to prevent premature pruning before collecting topK matches
+    const ef =
+      predicate || this.tombstones.size > 0
+        ? Math.min(this.nodes.size, Math.max(baseEf * 2, topK + this.tombstones.size))
+        : baseEf;
+
     let currObj = this.enterNodeId;
     let dist = computeDistance(query, this.nodes.get(currObj)!.vector, this.config.metric);
 
@@ -181,14 +239,20 @@ export class HNSWVectorIndex implements IVectorIndex {
       }
     }
 
-    // 2. Beam search at bottom level 0 with efSearch capacity
+    // 2. Beam search at bottom level 0 with expanded ef capacity
     const candidates = this.searchLayer(query, [{ id: currObj, dist }], ef, 0);
 
-    // Sort by distance ascending and return topK
-    candidates.sort((a, b) => a.dist - b.dist);
-    const topResults = candidates.slice(0, topK);
+    // Filter out tombstoned and predicate-rejected nodes after traversal
+    const eligible = candidates.filter((c) => {
+      if (this.tombstones.has(c.id)) return false;
+      return predicate ? predicate(c.id) : true;
+    });
 
-    return topResults.map(c => {
+    // Sort by distance ascending and return topK
+    eligible.sort((a, b) => a.dist - b.dist);
+    const topResults = eligible.slice(0, topK);
+
+    return topResults.map((c) => {
       const node = this.nodes.get(c.id)!;
       const sim = computeSimilarity(query, node.vector, this.config.metric);
       return {
@@ -340,7 +404,7 @@ export class HNSWVectorIndex implements IVectorIndex {
   }
 
   private generateRandomLevel(): number {
-    const uniform = Math.random();
+    const uniform = this.rng();
     if (uniform === 0) return 0;
     return Math.floor(-Math.log(uniform) * this.config.mL);
   }

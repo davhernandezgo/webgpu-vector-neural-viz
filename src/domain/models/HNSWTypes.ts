@@ -16,6 +16,8 @@ export interface HNSWIndexConfig {
   mL: number;
   /** Whether to use diversity-preserving heuristic neighbor selection (HNSW Algorithm 4) */
   useHeuristicSelection?: boolean;
+  /** Optional deterministic PRNG seed for reproducible skip-graph level assignment */
+  seed?: number;
 }
 
 export interface HNSWNode {
