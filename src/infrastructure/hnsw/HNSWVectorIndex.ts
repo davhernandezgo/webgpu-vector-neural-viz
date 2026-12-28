@@ -70,6 +70,29 @@ export class HNSWVectorIndex implements IVectorIndex {
     return true;
   }
 
+  /**
+   * Rebuilds the HNSW skip-graph using only active (non-tombstoned) nodes,
+   * reclaiming memory and eliminating deleted-node traversal overhead.
+   * @returns Number of tombstoned entries purged during compaction.
+   */
+  compact(): number {
+    const purged = this.tombstones.size;
+    if (purged === 0) {
+      return 0;
+    }
+
+    const activeItems: Array<{ id: string; vector: Vector }> = [];
+    for (const [id, node] of this.nodes.entries()) {
+      if (!this.tombstones.has(id)) {
+        activeItems.push({ id, vector: node.vector });
+      }
+    }
+
+    this.clear();
+    this.insertBatch(activeItems);
+    return purged;
+  }
+
   clear(): void {
     this.nodes.clear();
     this.tombstones.clear();
@@ -212,8 +235,9 @@ export class HNSWVectorIndex implements IVectorIndex {
 
     const baseEf = Math.max(topK, efSearch ?? this.config.efSearch);
     // Expand beam budget under tombstones/filters to prevent premature pruning before collecting topK matches
-    const ef =
-      predicate || this.tombstones.size > 0
+    const ef = predicate
+      ? Math.min(this.nodes.size, Math.max(baseEf * 4, topK * 4 + this.tombstones.size))
+      : this.tombstones.size > 0
         ? Math.min(this.nodes.size, Math.max(baseEf * 2, topK + this.tombstones.size))
         : baseEf;
 

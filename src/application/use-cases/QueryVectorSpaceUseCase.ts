@@ -8,6 +8,7 @@ export interface QueryVectorSpaceRequest {
   topK: number;
   efSearch?: number;
   minSimilarity?: number;
+  predicate?: (id: string) => boolean;
 }
 
 export interface QueryVectorSpaceResponse {
@@ -26,7 +27,9 @@ export class QueryVectorSpaceUseCase {
     VectorInvariants.assertFiniteNumbers(request.queryVector);
 
     const startTime = performance.now();
-    const rawResults = this.vectorIndex.search(request.queryVector, topK, efSearch);
+    const rawResults = request.predicate
+      ? this.vectorIndex.searchFiltered(request.queryVector, topK, request.predicate, efSearch)
+      : this.vectorIndex.search(request.queryVector, topK, efSearch);
     const latencyUs = Math.round((performance.now() - startTime) * 1000);
 
     let results = rawResults;
