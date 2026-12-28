@@ -181,4 +181,29 @@ describe('HNSWVectorIndex Infrastructure', () => {
     expect(indexA.size()).toBe(40);
     expect(indexA.search(probe, 1)[0].id).toBe('even-0');
   });
+
+  it('compacts soft-deleted tombstones cleanly while preserving active graph recall', () => {
+    const index = new HNSWVectorIndex({ m: 8, efConstruction: 32, efSearch: 16, seed: 7 });
+    const items = Array.from({ length: 24 }, (_, i) => ({
+      id: `doc-${i}`,
+      vector: createDeterministicVector(500 + i, 8)
+    }));
+    index.insertBatch(items);
+
+    for (let i = 0; i < 10; i++) {
+      expect(index.remove(`doc-${i}`)).toBe(true);
+    }
+    expect(index.deletedCount()).toBe(10);
+    expect(index.size()).toBe(14);
+
+    const purged = index.compact();
+    expect(purged).toBe(10);
+    expect(index.deletedCount()).toBe(0);
+    expect(index.size()).toBe(14);
+    expect(index.compact()).toBe(0);
+
+    const target = items[15];
+    const results = index.search(target.vector, 3);
+    expect(results[0].id).toBe('doc-15');
+  });
 });

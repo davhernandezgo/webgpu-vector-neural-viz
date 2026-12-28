@@ -37,7 +37,14 @@ jobs:
         run: npm run typecheck
 
       - name: Run Automated Test Suite
-        run: npm test -- --reporter=verbose
+        run: npm test -- --reporter=verbose --reporter=junit --outputFile=test-results.xml
+
+      - name: Upload Test Results Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webgpu-vitest-junit-report
+          path: test-results.xml
 
       - name: Run Production Vite Build
         run: npm run build && test -f dist/index.html

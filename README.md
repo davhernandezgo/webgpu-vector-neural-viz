@@ -4,7 +4,7 @@
 [![WGSL Compute](https://img.shields.io/badge/Compute_Shaders-Workgroup_Tiled-00F2FE?style=for-the-badge&logo=opengl&logoColor=black)](https://www.w3.org/TR/WGSL/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6+_(Strict)-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![HNSW](https://img.shields.io/badge/HNSW_Index-Logarithmic_ANN-FF5D01?style=for-the-badge)](https://arxiv.org/abs/1603.09320)
-[![Vitest](https://img.shields.io/badge/Vitest-38_Passing-729B1B?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev)
+[![Vitest](https://img.shields.io/badge/Vitest-41_Passing-729B1B?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev)
 [![CI Pipeline](https://github.com/davhernandezgo/webgpu-vector-neural-viz/actions/workflows/ci.yml/badge.svg)](https://github.com/davhernandezgo/webgpu-vector-neural-viz/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 

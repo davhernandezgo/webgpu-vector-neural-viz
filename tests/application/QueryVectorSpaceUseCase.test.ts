@@ -51,4 +51,20 @@ describe('QueryVectorSpaceUseCase Application', () => {
     expect(response.results.length).toBe(1);
     expect(response.results[0].id).toBe('close');
   });
+
+  it('should support metadata predicate filtering via IVectorIndex.searchFiltered', () => {
+    index.insertBatch([
+      { id: 'policy-a', vector: new Vector([1, 0, 0]) },
+      { id: 'agent-b', vector: new Vector([0.99, 0.01, 0]) },
+      { id: 'policy-c', vector: new Vector([0.85, 0.15, 0]) }
+    ]);
+
+    const response = useCase.execute({
+      queryVector: new Vector([1, 0, 0]),
+      topK: 2,
+      predicate: id => id.startsWith('policy-')
+    });
+
+    expect(response.results.map(r => r.id)).toEqual(['policy-a', 'policy-c']);
+  });
 });
