@@ -142,4 +142,43 @@ describe('HNSWVectorIndex Infrastructure', () => {
     safeIndex.insert('v-new', new Vector([1, 0]));
     expect(safeIndex.size()).toBe(1);
   });
+
+  it('supports deterministic seeded builds, soft-delete tombstones, and filtered ANN search', () => {
+    const indexA = new HNSWVectorIndex({ m: 8, efConstruction: 32, efSearch: 16, seed: 42 });
+    const indexB = new HNSWVectorIndex({ m: 8, efConstruction: 32, efSearch: 16, seed: 42 });
+
+    const items = Array.from({ length: 40 }, (_, i) => ({
+      id: `${i % 2 === 0 ? 'even' : 'odd'}-${i}`,
+      vector: createDeterministicVector(100 + i, 8)
+    }));
+
+    indexA.insertBatch(items);
+    indexB.insertBatch(items);
+
+    const probe = createDeterministicVector(100, 8);
+    expect(indexA.search(probe, 5).map(r => r.id)).toEqual(
+      indexB.search(probe, 5).map(r => r.id)
+    );
+
+    // Filtered ANN search returns only matching metadata predicate items
+    const oddOnly = indexA.searchFiltered(probe, 5, id => id.startsWith('odd-'));
+    expect(oddOnly.length).toBe(5);
+    expect(oddOnly.every(r => r.id.startsWith('odd-'))).toBe(true);
+
+    // Soft-delete tombstone removes exact match from results while preserving size and reachability
+    expect(indexA.remove('even-0')).toBe(true);
+    expect(indexA.remove('even-0')).toBe(false);
+    expect(indexA.isDeleted('even-0')).toBe(true);
+    expect(indexA.deletedCount()).toBe(1);
+    expect(indexA.size()).toBe(39);
+
+    const afterDelete = indexA.search(probe, 5);
+    expect(afterDelete.some(r => r.id === 'even-0')).toBe(false);
+
+    // Re-inserting a tombstoned ID restores active status
+    indexA.insert('even-0', items[0].vector);
+    expect(indexA.isDeleted('even-0')).toBe(false);
+    expect(indexA.size()).toBe(40);
+    expect(indexA.search(probe, 1)[0].id).toBe('even-0');
+  });
 });
